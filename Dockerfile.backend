@@ -1,0 +1,25 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    MPLBACKEND=Agg \
+    MPLCONFIGDIR=/tmp/matplotlib
+
+WORKDIR /app
+
+RUN groupadd --system appuser && useradd --system --gid appuser appuser
+
+COPY requirements.txt ./
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt "psycopg[binary]>=3.2"
+
+COPY mc_pricer ./mc_pricer
+COPY backend ./backend
+COPY monte_carlo_option_pricer.py monte_carlo_stock_simulator.py ./
+
+RUN chown -R appuser:appuser /app
+USER appuser
+
+EXPOSE 8000
+
+CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

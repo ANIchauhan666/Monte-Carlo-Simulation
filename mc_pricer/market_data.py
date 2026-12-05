@@ -1,8 +1,11 @@
 """Market data fetching, yield curves, option chains, and expiry parsing."""
 
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import math
 import re
+import threading
+import time
 import warnings
 from datetime import date, datetime, timezone
 
@@ -33,6 +36,9 @@ HEADERS = {
 }
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 FRED_MAX_AGE_DAYS = {"USD": 14, "INR": 60}
+YAHOO_TIMEOUT = (3.0, 5.0)
+FRED_TIMEOUT = (3.0, 4.0)
+_FALLBACK_CURVE_TTL_S = 300.0
 
 # Quoted-yield proxies per currency: (tenor in years, FRED series id). USD CMT quotes are
 # par-yield proxies, not zero-coupon rates; "m" is the assumed annual compounding frequency.
@@ -58,8 +64,21 @@ PICK_DAYS = 30                 # 'pick': the listed expiry closest to 1 month
 
 _HTTP_SESSION = requests.Session()
 _HTTP_SESSION.headers.update(HEADERS)
+_THREAD_LOCAL = threading.local()
 
 _curve_cache = {}
+_curve_cache_expiry = {}
+_curve_cache_lock = threading.Lock()
+
+
+def _get_http_session() -> requests.Session:
+    """Return a thread-local HTTP session configured with default headers."""
+    session = getattr(_THREAD_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        session.headers.update(HEADERS)
+        _THREAD_LOCAL.session = session
+    return session
 
 _UNIT_DAYS = {"d": 1, "w": 7, "m": 30, "y": 365}
 _DAYS_HELP = (
@@ -93,7 +112,7 @@ def get_history(symbol: str, period: str = "1y") -> dict:
     status_codes = []
     for base_url in BASE_URLS:
         try:
-            candidate = _HTTP_SESSION.get(base_url + symbol, params=params, timeout=10)
+            candidate = _get_http_session().get(base_url + symbol, params=params, timeout=YAHOO_TIMEOUT)
         except requests.RequestException:
             continue
         status_codes.append(candidate.status_code)
@@ -203,7 +222,7 @@ def default_rate(currency: str) -> float:
 
 def fetch_fred(series_id: str):
     """Latest valid observation of a FRED series -> (date string, percent)."""
-    resp = _HTTP_SESSION.get(FRED_URL, params={"id": series_id}, timeout=10)
+    resp = _get_http_session().get(FRED_URL, params={"id": series_id}, timeout=FRED_TIMEOUT)
     resp.raise_for_status()
     latest = None
     for parts in csv.reader(resp.text.strip().splitlines()):
@@ -219,34 +238,65 @@ def fetch_fred(series_id: str):
     return latest
 
 
+def _fetch_curve_point(
+    tenor: float, series: str, today: date, currency: str, compounding: int
+) -> tuple[tuple[float, float], str]:
+    """Fetch and validate a single FRED curve tenor point."""
+    asof, pct = fetch_fred(series)
+    observation_date = date.fromisoformat(asof)
+    age_days = (today - observation_date).days
+    max_age = FRED_MAX_AGE_DAYS[currency]
+    if age_days < 0 or age_days > max_age:
+        raise ValueError(
+            f"observation is {age_days} days old; maximum accepted age is {max_age}"
+        )
+    y = pct / 100.0
+    if not math.isfinite(y) or 1 + y / compounding <= 0:
+        raise ValueError(f"invalid quoted yield {pct!r}")
+    return (tenor, compounding * math.log1p(y / compounding)), asof
+
+
 def get_rate_curve(currency: str) -> dict:
     """Build approximate continuously compounded rates from quoted yield proxies."""
-    if currency in _curve_cache:
-        return _curve_cache[currency]
+    today = _market_today(currency)
+    cache_key = (currency, today)
+    now = time.monotonic()
+    with _curve_cache_lock:
+        cached_curve = _curve_cache.get(cache_key)
+        if cached_curve is not None:
+            expires_at = _curve_cache_expiry.get(cache_key)
+            if expires_at is None or now < expires_at:
+                return cached_curve
+            _curve_cache.pop(cache_key, None)
+            _curve_cache_expiry.pop(cache_key, None)
     spec, points, dates, failures = CURVES.get(currency), [], [], []
     if spec is None:
         raise ValueError(
             f"No configured risk-free curve for {currency!r}; provide --r explicitly."
         )
     m = spec["m"]
-    today = _market_today(currency)
-    for tenor, series in spec["points"]:
-        try:
-            asof, pct = fetch_fred(series)
-            observation_date = date.fromisoformat(asof)
-            age_days = (today - observation_date).days
-            max_age = FRED_MAX_AGE_DAYS[currency]
-            if age_days < 0 or age_days > max_age:
-                raise ValueError(
-                    f"observation is {age_days} days old; maximum accepted age is {max_age}"
-                )
-            y = pct / 100.0
-            if not math.isfinite(y) or 1 + y / m <= 0:
-                raise ValueError(f"invalid quoted yield {pct!r}")
-            points.append((tenor, m * math.log1p(y / m)))
-            dates.append(asof)
-        except Exception as error:
-            failures.append(f"{series}: {error}")
+    specs = spec["points"]
+    if len(specs) > 1:
+        with ThreadPoolExecutor(max_workers=len(specs)) as pool:
+            future_map = {
+                pool.submit(_fetch_curve_point, tenor, series, today, currency, m): series
+                for tenor, series in specs
+            }
+            for future, series in future_map.items():
+                try:
+                    point, asof = future.result()
+                    points.append(point)
+                    dates.append(asof)
+                except Exception as error:
+                    failures.append(f"{series}: {error}")
+    else:
+        for tenor, series in specs:
+            try:
+                point, asof = _fetch_curve_point(tenor, series, today, currency, m)
+                points.append(point)
+                dates.append(asof)
+            except Exception as error:
+                failures.append(f"{series}: {error}")
     if points:
         if failures:
             warnings.warn(
@@ -262,6 +312,7 @@ def get_rate_curve(currency: str) -> dict:
                 f"(latest observation {max(dates)})"
             ),
         }
+        fallback_expiry = None
     else:
         fallback = default_rate(currency)
         warnings.warn(
@@ -274,7 +325,16 @@ def get_rate_curve(currency: str) -> dict:
             "points": [(1.0, fallback)],
             "source": f"EDUCATIONAL {currency} placeholder {fallback:.2%} (FRED unavailable)",
         }
-    _curve_cache[currency] = curve
+        fallback_expiry = time.monotonic() + _FALLBACK_CURVE_TTL_S
+    with _curve_cache_lock:
+        if len(_curve_cache) > 16:
+            _curve_cache.clear()
+            _curve_cache_expiry.clear()
+        _curve_cache[cache_key] = curve
+        if fallback_expiry is not None:
+            _curve_cache_expiry[cache_key] = fallback_expiry
+        else:
+            _curve_cache_expiry.pop(cache_key, None)
     return curve
 
 
