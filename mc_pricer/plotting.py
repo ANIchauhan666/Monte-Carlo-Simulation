@@ -6,7 +6,7 @@ import sys
 
 import numpy as np
 
-from engine import simulate_paths
+from .engine import simulate_paths
 
 
 def _prepare_matplotlib(show: bool):

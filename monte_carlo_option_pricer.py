@@ -36,8 +36,8 @@ Scheduling (weekdays 16:30):  30 16 * * 1-5  cd /path && python3 monte_carlo_opt
 (On a machine with no display, such as cron or a server, charts are saved only; no window is opened.)
 """
 
-from bounded_path_cache import BoundedPathCache
-from cli import (
+from mc_pricer.bounded_path_cache import BoundedPathCache
+from mc_pricer.cli import (
     analyse_symbol,
     ask_days,
     build_arg_parser,
@@ -49,7 +49,7 @@ from cli import (
     save_csv,
     validate_cli_args,
 )
-from engine import (
+from mc_pricer.engine import (
     _finite_value,
     _fit_continuation,
     _num,
@@ -78,7 +78,7 @@ from engine import (
     simulate_paths,
     smile_iv,
 )
-from market_data import (
+from mc_pricer.market_data import (
     AUTO_DAYS,
     BASE_URLS,
     CURVES,
@@ -101,7 +101,7 @@ from market_data import (
     parse_days,
     years_to_expiry,
 )
-from plotting import _prepare_matplotlib, _safe_name, plot_results
+from mc_pricer.plotting import _prepare_matplotlib, _safe_name, plot_results
 
 
 def price_expiry(ctx, chain, days, T, curve, opt, cache_factory=None) -> dict:

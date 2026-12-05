@@ -11,7 +11,7 @@ import warnings
 
 import numpy as np
 
-from bounded_path_cache import BoundedPathCache
+from .bounded_path_cache import BoundedPathCache
 
 
 # ========== Validation helpers ==========

@@ -8,8 +8,8 @@ from datetime import datetime
 
 import yfinance as yf
 
-from engine import _finite_value, ewma_vol, price_expiry
-from market_data import (
+from .engine import _finite_value, ewma_vol, price_expiry
+from .market_data import (
     get_dividend_yield,
     get_history,
     get_option_chain,
@@ -18,7 +18,7 @@ from market_data import (
     list_expiries,
     parse_days,
 )
-from plotting import plot_results
+from .plotting import plot_results
 
 
 # ========== Pipeline & interactive prompts ==========

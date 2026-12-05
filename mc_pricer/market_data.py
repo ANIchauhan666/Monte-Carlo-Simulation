@@ -16,7 +16,7 @@ try:
 except ImportError:                      # very old Python
     ZoneInfo = None
 
-from engine import _finite_value
+from .engine import _finite_value
 
 
 # ========== Configuration ==========

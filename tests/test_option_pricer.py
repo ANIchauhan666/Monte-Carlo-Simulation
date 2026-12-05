@@ -2,7 +2,7 @@
 
 Run from the project folder:
     pip install pytest
-    pytest test_option_pricer.py -v
+    pytest -v
 """
 import math
 import sys
