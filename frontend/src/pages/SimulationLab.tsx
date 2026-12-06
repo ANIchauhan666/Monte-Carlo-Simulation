@@ -33,6 +33,7 @@ export function SimulationLab({ initialSymbol }: SimulationLabProps) {
   const [pairs, setPairs] = useState(5000);
   const [steps, setSteps] = useState(126);
   const [samplePaths, setSamplePaths] = useState(25);
+  const [showAllPaths, setShowAllPaths] = useState(true);
   const [seedInput, setSeedInput] = useState("42");
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -105,7 +106,7 @@ export function SimulationLab({ initialSymbol }: SimulationLabProps) {
           option_type: optionType,
           pairs,
           steps,
-          sample_paths: samplePaths,
+          sample_paths: showAllPaths ? null : samplePaths,
           seed,
         }),
         fetchConvergence({
@@ -263,14 +264,26 @@ export function SimulationLab({ initialSymbol }: SimulationLabProps) {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-[#7F8EA8]">Sample Paths Shown</label>
+            <div className="mb-1 flex items-center justify-between text-xs text-[#7F8EA8]">
+              <span>Paths Plotted</span>
+              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#A78BFA]">
+                <input
+                  type="checkbox"
+                  checked={showAllPaths}
+                  onChange={(e) => setShowAllPaths(e.target.checked)}
+                  className="h-3 w-3 accent-[#7C5CFF]"
+                />
+                All
+              </label>
+            </div>
             <input
               type="number"
               min={1}
-              max={40}
-              value={samplePaths}
+              max={100000}
+              disabled={showAllPaths}
+              value={showAllPaths ? pairs * 2 : samplePaths}
               onChange={(e) => setSamplePaths(Number(e.target.value))}
-              className="w-full rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-sm text-[#EEF2FF]"
+              className="w-full rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-sm text-[#EEF2FF] disabled:opacity-60"
             />
           </div>
           <div>

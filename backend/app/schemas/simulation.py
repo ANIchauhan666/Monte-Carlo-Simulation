@@ -18,7 +18,7 @@ class SimulationPathsRequest(BaseModel):
     option_type: Literal["call", "put"] = "call"
     pairs: int = Field(default=5_000, ge=4, le=settings.max_pairs)
     steps: int = Field(default=126, ge=1, le=252)
-    sample_paths: int = Field(default=25, ge=1, le=40)
+    sample_paths: int | None = Field(default=None, ge=1, le=settings.max_pairs * 2)
     seed: int | None = Field(default=42, ge=0)
 
     @field_validator("S0", "K", "r", "q", "sigma", "T")

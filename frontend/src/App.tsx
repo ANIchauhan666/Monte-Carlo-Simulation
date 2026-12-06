@@ -6,6 +6,7 @@ import { Topbar } from "./components/layout/Topbar";
 import { Dashboard, type RecentRunEntry } from "./pages/Dashboard";
 import { EquitySimulator } from "./pages/EquitySimulator";
 import { GreeksRisk } from "./pages/GreeksRisk";
+import { Help } from "./pages/Help";
 import { ModelComparison } from "./pages/ModelComparison";
 import { OptionPricer } from "./pages/OptionPricer";
 import { ReportsHistory } from "./pages/ReportsHistory";
@@ -261,6 +262,7 @@ export function App() {
           {activeRoute === "history" && (
             <ReportsHistory onHistoryChanged={() => void refreshRecentHistory()} />
           )}
+          {activeRoute === "help" && <Help onNavigate={setActiveRoute} />}
         </main>
       </div>
     </div>

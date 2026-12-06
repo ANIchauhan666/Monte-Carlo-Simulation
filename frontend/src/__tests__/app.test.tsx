@@ -94,7 +94,7 @@ function createFetchMock(options?: { failMarket?: boolean }) {
   };
 }
 
-describe("QuantLab 8-tab UI integration suite", () => {
+describe("QuantLab 9-tab UI integration suite", () => {
   beforeEach(() => {
     vi.spyOn(globalThis, "fetch").mockImplementation(createFetchMock());
   });
@@ -196,5 +196,17 @@ describe("QuantLab 8-tab UI integration suite", () => {
       expect(screen.queryByText("#101")).not.toBeInTheDocument();
     });
     expect(screen.getByText(/No persisted simulation runs found/i)).toBeInTheDocument();
+
+    // 6. Help tab
+    await user.click(within(sidebarNav).getByRole("button", { name: "Help" }));
+    expect(screen.getByRole("heading", { name: "Help & Quantitative Reference" })).toBeInTheDocument();
+    expect(screen.getByText("Spot Price")).toBeInTheDocument();
+    expect(screen.getByText("Volatility (Implied, EWMA & Parkinson)")).toBeInTheDocument();
+    expect(screen.getByText("How All QuantLab Tabs Work")).toBeInTheDocument();
+
+    const searchBox = screen.getByLabelText("Search glossary terms");
+    await user.type(searchBox, "Parkinson");
+    expect(screen.getByText("Volatility (Implied, EWMA & Parkinson)")).toBeInTheDocument();
+    expect(screen.queryByText("Spot Price")).not.toBeInTheDocument();
   });
 });

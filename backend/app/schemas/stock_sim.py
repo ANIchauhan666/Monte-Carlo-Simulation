@@ -32,7 +32,7 @@ class StockSimRequest(BaseModel):
     years: float = Field(default=1.0, gt=0.0, le=30.0)
     steps: int = Field(default=252, ge=1, le=1008)
     simulations: int = Field(default=5_000, ge=10, le=50_000)
-    sample_paths: int = Field(default=25, ge=1, le=40)
+    sample_paths: int | None = Field(default=None, ge=1, le=50_000)
     seed: int | None = Field(default=42, ge=0)
 
     @field_validator("initial_price", "expected_return", "sigma", "years")

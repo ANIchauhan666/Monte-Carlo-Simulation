@@ -8,7 +8,7 @@ export interface SimulationPathsRequest {
   option_type: "call" | "put";
   pairs: number;
   steps: number;
-  sample_paths: number;
+  sample_paths: number | null;
   seed: number | null;
 }
 

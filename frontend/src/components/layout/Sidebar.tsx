@@ -4,6 +4,7 @@ import {
   Calculator,
   FileSpreadsheet,
   GitCompare,
+  HelpCircle,
   LayoutDashboard,
   ShieldCheck,
   TrendingUp,
@@ -17,7 +18,8 @@ export type AppRoute =
   | "risk"
   | "compare"
   | "validation"
-  | "history";
+  | "history"
+  | "help";
 
 interface SidebarProps {
   activeRoute: AppRoute;
@@ -39,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "compare", label: "Model Comparison", icon: GitCompare },
   { id: "validation", label: "Validation Suite", icon: ShieldCheck },
   { id: "history", label: "Reports & History", icon: FileSpreadsheet },
+  { id: "help", label: "Help", icon: HelpCircle },
 ];
 
 export function Sidebar({ activeRoute, onSelectRoute }: SidebarProps) {

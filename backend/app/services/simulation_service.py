@@ -33,16 +33,14 @@ def run_simulation_paths(req: SimulationPathsRequest) -> SimulationPathsResponse
         raise InvalidRequestError(str(exc)) from exc
 
     total_paths = int(paths.shape[1])
-    shown = min(req.sample_paths, total_paths)
+    shown = total_paths if req.sample_paths is None else min(req.sample_paths, total_paths)
 
-    # Downsample time axis for plotting if > 100 steps to keep HTTP payload compact
-    step_indices = np.linspace(0, req.steps, min(req.steps + 1, 90), dtype=int)
-    step_indices = np.unique(step_indices)
+    # Adapt time-axis resolution to keep full-population JSON payloads compact and fast
+    max_grid = 90 if shown <= 100 else (50 if shown <= 2_000 else (30 if shown <= 20_000 else 20))
+    step_indices = np.unique(np.linspace(0, req.steps, min(req.steps + 1, max_grid), dtype=int))
     days_grid = [round(float(idx * (req.T * 365.0) / req.steps), 2) for idx in step_indices]
-    sampled = [
-        [round(float(val), 4) for val in paths[step_indices, col]]
-        for col in range(shown)
-    ]
+    decimals = 2 if shown > 500 else 4
+    sampled = np.round(paths[step_indices, :shown].T, decimals).tolist()
 
     terminal = paths[-1]
     counts, edges = np.histogram(terminal, bins=32)

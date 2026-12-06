@@ -75,6 +75,25 @@ def test_stock_sim_matches_standalone_simulator_math():
     assert len(body["terminal_histogram"]) == 24
 
 
+def test_stock_sim_returns_all_paths_when_sample_paths_omitted():
+    resp = client.post(
+        "/api/stock-sim",
+        json={
+            "initial_price": 150.0,
+            "expected_return": 0.10,
+            "sigma": 0.24,
+            "years": 1.0,
+            "steps": 40,
+            "simulations": 600,
+            "seed": 17,
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["sample_paths"]) == 600
+    assert len(body["sample_paths"][0]) == len(body["days_grid"])
+
+
 def test_validation_suite_endpoint_returns_all_eight_checks():
     resp = client.post(
         "/api/validate",

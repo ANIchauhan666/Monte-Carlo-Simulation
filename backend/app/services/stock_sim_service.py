@@ -90,9 +90,13 @@ def run_stock_simulation(request: StockSimRequest) -> StockSimResponse:
     )
 
     ST = paths[-1]
-    n_samples = min(request.sample_paths, paths.shape[1])
-    sample_paths = [np.round(paths[:, i], 4).tolist() for i in range(n_samples)]
-    days_grid = np.round(np.linspace(0.0, request.years * 365.0, request.steps + 1), 2).tolist()
+    total_paths = int(paths.shape[1])
+    n_samples = total_paths if request.sample_paths is None else min(request.sample_paths, total_paths)
+    max_grid = 90 if n_samples <= 100 else (50 if n_samples <= 2_000 else (30 if n_samples <= 20_000 else 20))
+    step_indices = np.unique(np.linspace(0, request.steps, min(request.steps + 1, max_grid), dtype=int))
+    days_grid = np.round(step_indices * (request.years * 365.0) / request.steps, 2).tolist()
+    decimals = 2 if n_samples > 500 else 4
+    sample_paths = np.round(paths[step_indices, :n_samples].T, decimals).tolist()
 
     counts, edges = np.histogram(ST, bins=24)
     widths = np.diff(edges)

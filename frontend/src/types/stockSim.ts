@@ -25,7 +25,7 @@ export interface StockSimRequest {
   years: number;
   steps: number;
   simulations: number;
-  sample_paths: number;
+  sample_paths: number | null;
   seed: number | null;
 }
 

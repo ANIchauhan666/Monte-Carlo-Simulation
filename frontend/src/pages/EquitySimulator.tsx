@@ -36,6 +36,7 @@ export function EquitySimulator({ initialSymbol }: EquitySimulatorProps) {
   const [steps, setSteps] = useState(252);
   const [simulations, setSimulations] = useState(5000);
   const [samplePaths, setSamplePaths] = useState(25);
+  const [showAllPaths, setShowAllPaths] = useState(true);
   const [seedInput, setSeedInput] = useState("42");
 
   const [prefill, setPrefill] = useState<StockSimPrefillResponse | null>(null);
@@ -94,7 +95,7 @@ export function EquitySimulator({ initialSymbol }: EquitySimulatorProps) {
       years,
       steps,
       simulations,
-      sample_paths: samplePaths,
+      sample_paths: showAllPaths ? null : samplePaths,
       seed,
     });
   };
@@ -260,18 +261,29 @@ export function EquitySimulator({ initialSymbol }: EquitySimulatorProps) {
             </button>
           </div>
         </div>
-        <div className="mt-2 flex items-center gap-4 text-xs text-[#7F8EA8]">
-          <label className="flex items-center gap-2">
-            Sample Paths Plotted:
+        <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-[#7F8EA8]">
+          <label className="flex cursor-pointer items-center gap-1.5 text-[#A78BFA]">
             <input
-              type="number"
-              min={1}
-              max={40}
-              value={samplePaths}
-              onChange={(e) => setSamplePaths(Number(e.target.value))}
-              className="w-20 rounded border border-[#1A2338] bg-[#060911] px-2 py-1 text-xs text-[#EEF2FF]"
+              type="checkbox"
+              checked={showAllPaths}
+              onChange={(e) => setShowAllPaths(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#7C5CFF]"
             />
+            Show All Simulated Paths
           </label>
+          {!showAllPaths && (
+            <label className="flex items-center gap-2">
+              Sample Paths Plotted:
+              <input
+                type="number"
+                min={1}
+                max={50000}
+                value={samplePaths}
+                onChange={(e) => setSamplePaths(Number(e.target.value))}
+                className="w-24 rounded border border-[#1A2338] bg-[#060911] px-2 py-1 text-xs text-[#EEF2FF]"
+              />
+            </label>
+          )}
         </div>
       </form>
 
