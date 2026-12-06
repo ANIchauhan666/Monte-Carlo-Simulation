@@ -28,6 +28,10 @@ BASE_URLS = (
     "https://query2.finance.yahoo.com/v8/finance/chart/",
     "https://query1.finance.yahoo.co.in/v8/finance/chart/",
 )
+YAHOO_SEARCH_URLS = (
+    "https://query1.finance.yahoo.com/v1/finance/search",
+    "https://query2.finance.yahoo.com/v1/finance/search",
+)
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -69,6 +73,9 @@ _THREAD_LOCAL = threading.local()
 _curve_cache = {}
 _curve_cache_expiry = {}
 _curve_cache_lock = threading.Lock()
+_search_cache = {}
+_search_cache_lock = threading.Lock()
+_SEARCH_CACHE_TTL_S = 600.0
 
 
 def _get_http_session() -> requests.Session:
@@ -105,6 +112,82 @@ def _market_today(currency: str = None) -> date:
 
 
 # ========== Historical prices & dividends ==========
+_PREFERRED_QUOTE_TYPES = {"EQUITY", "ETF", "INDEX", "MUTUALFUND"}
+
+
+def search_symbols(query: str, limit: int = 8) -> list[dict]:
+    """Search Yahoo Finance by company name or ticker symbol."""
+    cleaned = query.strip()
+    if not cleaned:
+        return []
+    limit = max(1, min(int(limit), 20))
+    cache_key = (cleaned.upper(), limit)
+    now = time.monotonic()
+    with _search_cache_lock:
+        cached = _search_cache.get(cache_key)
+        if cached is not None and now < cached[0]:
+            return list(cached[1])
+
+    raw_quotes = []
+    params = {"q": cleaned, "quotesCount": max(limit * 2, 10), "newsCount": 0}
+    for search_url in YAHOO_SEARCH_URLS:
+        try:
+            resp = _get_http_session().get(search_url, params=params, timeout=YAHOO_TIMEOUT)
+        except requests.RequestException:
+            continue
+        if resp.status_code == 200:
+            try:
+                raw_quotes = resp.json().get("quotes") or []
+            except ValueError:
+                raw_quotes = []
+            break
+
+    ranked: list[tuple[tuple[int, int, int], dict]] = []
+    seen_syms: set[str] = set()
+    cleaned_upper = cleaned.upper()
+    for idx, q in enumerate(raw_quotes):
+        sym = str(q.get("symbol") or "").strip()
+        if not sym or sym in seen_syms:
+            continue
+        seen_syms.add(sym)
+        qtype = str(q.get("quoteType") or "").upper()
+        name = str(q.get("shortname") or q.get("longname") or sym).strip()
+        exchange = str(q.get("exchDisp") or q.get("exchange") or "").strip()
+        exact_rank = 0 if sym.upper() == cleaned_upper else 1
+        type_rank = 0 if qtype in _PREFERRED_QUOTE_TYPES else 1
+        ranked.append(
+            (
+                (exact_rank, type_rank, idx),
+                {
+                    "symbol": sym,
+                    "name": name,
+                    "exchange": exchange,
+                    "quote_type": qtype or "EQUITY",
+                },
+            )
+        )
+
+    ranked.sort(key=lambda item: item[0])
+    results = [item[1] for item in ranked[:limit]]
+    if results:
+        with _search_cache_lock:
+            if len(_search_cache) > 64:
+                _search_cache.clear()
+            _search_cache[cache_key] = (now + _SEARCH_CACHE_TTL_S, results)
+    return results
+
+
+def resolve_symbol(query: str) -> str:
+    """Resolve a company name or ticker string to its best matching ticker symbol."""
+    cleaned = query.strip()
+    if not cleaned:
+        raise ValueError("Ticker symbol or company name cannot be empty.")
+    matches = search_symbols(cleaned, limit=5)
+    if not matches:
+        raise ValueError(f"No matching company or ticker found for '{cleaned}'.")
+    return matches[0]["symbol"]
+
+
 def get_history(symbol: str, period: str = "1y") -> dict:
     """Fetch a quote and adjusted daily closes; disclose when a fallback is required."""
     params = {"range": period, "interval": "1d"}

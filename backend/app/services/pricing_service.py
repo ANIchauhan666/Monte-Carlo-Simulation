@@ -49,6 +49,7 @@ from mc_pricer.market_data import (
     get_option_chain,
     get_rate_curve,
     parse_days,
+    resolve_symbol,
 )
 
 MODEL_NOTES = (
@@ -222,7 +223,17 @@ def run_pricing_request(req: PricingRequest) -> PricingResponse:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", RuntimeWarning)
         try:
-            hist = get_history(req.symbol)
+            raw_sym = req.symbol.strip()
+            if " " in raw_sym:
+                hist = get_history(resolve_symbol(raw_sym))
+            else:
+                try:
+                    hist = get_history(raw_sym.upper())
+                except ValueError as direct_err:
+                    resolved = resolve_symbol(raw_sym)
+                    if resolved.upper() == raw_sym.upper():
+                        raise direct_err
+                    hist = get_history(resolved)
         except ValueError as exc:
             if req.spot is not None and req.sigma is not None:
                 inferred_currency = "INR" if req.symbol.endswith((".NS", ".BO")) else "USD"
@@ -244,23 +255,24 @@ def run_pricing_request(req: PricingRequest) -> PricingResponse:
         except Exception as exc:
             raise MarketDataError(f"Market history unavailable for '{req.symbol}'.") from exc
 
+        resolved_sym = hist["symbol"]
         S0 = float(req.spot) if req.spot is not None else float(hist["spot"])
         spot_source = "user override" if req.spot is not None else hist["spot_source"]
         cur = hist["currency"]
-        ticker = yf.Ticker(req.symbol)
+        ticker = yf.Ticker(resolved_sym)
 
         if req.q is not None:
             q = _finite_value("Dividend-yield override", req.q)
             q_source = "user override"
         else:
             try:
-                q = float(get_dividend_yield(req.symbol, S0, ticker=ticker))
+                q = float(get_dividend_yield(resolved_sym, S0, ticker=ticker))
                 q_source = "Yahoo trailing-12-month dividends / spot (continuous-yield proxy)"
             except ValueError:
                 q = 0.0
                 q_source = "Fallback zero dividend yield (Yahoo dividend history unavailable)"
                 warnings.warn(
-                    f"{req.symbol}: Yahoo dividend history unavailable; assuming 0.00% dividend yield.",
+                    f"{resolved_sym}: Yahoo dividend history unavailable; assuming 0.00% dividend yield.",
                     RuntimeWarning,
                     stacklevel=2,
                 )
@@ -303,7 +315,7 @@ def run_pricing_request(req: PricingRequest) -> PricingResponse:
         for target in days_list:
             chain = (
                 get_option_chain(
-                    req.symbol, target, cur, ticker=ticker, available_expiries=available_expiries
+                    resolved_sym, target, cur, ticker=ticker, available_expiries=available_expiries
                 )
                 if req.use_market_chain
                 else None
@@ -326,7 +338,7 @@ def run_pricing_request(req: PricingRequest) -> PricingResponse:
                 raise InvalidRequestError(f"Expiry {days}d failed: {exc}") from exc
 
     if not raw_results:
-        raise MarketDataError(f"No expiries could be priced for '{req.symbol}'.")
+        raise MarketDataError(f"No expiries could be priced for '{resolved_sym}'.")
 
     formatted_results = []
     for res in raw_results:

@@ -28,9 +28,10 @@ import { formatNumber } from "../utils/formatting";
 
 interface GreeksRiskProps {
   initialSymbol?: string;
+  onSymbolUsed?: (symbol: string) => void;
 }
 
-export function GreeksRisk({ initialSymbol }: GreeksRiskProps) {
+export function GreeksRisk({ initialSymbol, onSymbolUsed }: GreeksRiskProps) {
   const [tickerInput, setTickerInput] = useState(initialSymbol ?? "AAPL");
   const [S0, setS0] = useState(100);
   const [K, setK] = useState(100);
@@ -62,10 +63,12 @@ export function GreeksRisk({ initialSymbol }: GreeksRiskProps) {
 
   const handleLoadTicker = async () => {
     setFormError(null);
-    const cleaned = tickerInput.trim().toUpperCase();
-    if (!cleaned) return setFormError("Enter a ticker symbol.");
+    const cleaned = tickerInput.trim();
+    if (!cleaned) return setFormError("Enter a ticker symbol or company name.");
     const snap = await marketApi.execute(cleaned);
     if (snap) {
+      setTickerInput(snap.symbol);
+      onSymbolUsed?.(snap.symbol);
       const spotRounded = Number(snap.spot.toFixed(2));
       setS0(spotRounded);
       setK(spotRounded);
@@ -225,7 +228,8 @@ export function GreeksRisk({ initialSymbol }: GreeksRiskProps) {
             <input
               type="text"
               value={tickerInput}
-              onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
+              onChange={(e) => setTickerInput(e.target.value)}
+              placeholder="AAPL or Apple"
               className="w-28 rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-xs text-[#EEF2FF]"
             />
             <button

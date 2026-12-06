@@ -74,3 +74,37 @@ def test_expiries_endpoint(monkeypatch):
     assert data["symbol"] == "AAPL"
     assert data["count"] == 2
     assert data["expiries"][0] == {"expiry": "2026-12-18", "days": 12}
+
+
+def test_market_search_and_company_name_resolution(monkeypatch):
+    monkeypatch.setattr(
+        market_service,
+        "search_symbols",
+        lambda q, limit=8: [
+            {
+                "symbol": "AAPL",
+                "name": "Apple Inc.",
+                "exchange": "NASDAQ",
+                "quote_type": "EQUITY",
+            }
+        ],
+    )
+    search_resp = client.get("/api/market/search", params={"q": "Apple"})
+    assert search_resp.status_code == 200
+    body = search_resp.json()
+    assert body["count"] == 1
+    assert body["results"][0]["symbol"] == "AAPL"
+    assert body["results"][0]["name"] == "Apple Inc."
+
+    monkeypatch.setattr(market_service, "resolve_symbol", lambda _q: "AAPL")
+    monkeypatch.setattr(market_service, "get_history", lambda sym: _fake_history(sym))
+    monkeypatch.setattr(market_service, "get_dividend_yield", lambda sym, spot, ticker=None: 0.005)
+    monkeypatch.setattr(
+        market_service,
+        "get_rate_curve",
+        lambda cur: {"points": [(1.0, 0.045)], "source": "FRED USD test"},
+    )
+
+    snap_resp = client.get("/api/market/Apple Inc")
+    assert snap_resp.status_code == 200
+    assert snap_resp.json()["symbol"] == "AAPL"

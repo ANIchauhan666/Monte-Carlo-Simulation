@@ -3,6 +3,19 @@
 from pydantic import BaseModel
 
 
+class SymbolSearchItem(BaseModel):
+    symbol: str
+    name: str
+    exchange: str
+    quote_type: str
+
+
+class SymbolSearchResponse(BaseModel):
+    query: str
+    results: list[SymbolSearchItem]
+    count: int
+
+
 class ExpiryItem(BaseModel):
     expiry: str
     days: int

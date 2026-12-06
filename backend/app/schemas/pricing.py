@@ -9,7 +9,7 @@ from backend.app.config import settings
 
 
 class PricingRequest(BaseModel):
-    symbol: str = Field(..., min_length=1, max_length=24, description="Ticker symbol, e.g. AAPL or RELIANCE.NS")
+    symbol: str = Field(..., min_length=1, max_length=80, description="Ticker symbol or company name, e.g. AAPL or Apple")
     days: str | None = Field(
         default="pick",
         description="Expiry specification: days ('30'), shorthand ('2w','3m','1y'), ISO date ('2026-12-18'), list ('7,30,90'), 'pick', or 'ladder'",

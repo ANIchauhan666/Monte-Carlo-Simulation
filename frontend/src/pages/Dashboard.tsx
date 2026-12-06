@@ -19,6 +19,7 @@ import { ErrorState } from "../components/common/ErrorState";
 import { LoadingState } from "../components/common/LoadingState";
 import { MetricCard } from "../components/common/MetricCard";
 import { StatusBadge } from "../components/common/StatusBadge";
+import { SymbolSearchInput } from "../components/common/SymbolSearchInput";
 import { PageHeader } from "../components/layout/PageHeader";
 import type { AppRoute } from "../components/layout/Sidebar";
 import type { MarketSnapshotResponse } from "../types/market";
@@ -49,6 +50,7 @@ export interface RecentRunEntry {
 
 interface DashboardProps {
   activeSymbol: string;
+  quickSymbols: string[];
   snapshot: MarketSnapshotResponse | null;
   latestPricing: PricingResponse | null;
   loading: boolean;
@@ -60,10 +62,9 @@ interface DashboardProps {
   onNavigate: (route: AppRoute, symbol?: string) => void;
 }
 
-const QUICK_SYMBOLS = ["AAPL", "TSLA", "MSFT", "RELIANCE.NS"];
-
 export function Dashboard({
   activeSymbol,
+  quickSymbols,
   snapshot,
   latestPricing,
   loading,
@@ -82,7 +83,7 @@ export function Dashboard({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = symbolInput.trim().toUpperCase();
+    const cleaned = symbolInput.trim();
     if (!cleaned) return;
     onInspectSymbol(cleaned);
   };
@@ -158,12 +159,13 @@ export function Dashboard({
         subtitle="Multi-panel strike exposure, live market provenance, and Monte Carlo chain analytics"
         actions={
           <form onSubmit={handleSubmit} className="flex items-center gap-2">
-            <input
-              type="text"
+            <SymbolSearchInput
               value={symbolInput}
-              onChange={(e) => setSymbolInput(e.target.value.toUpperCase())}
-              placeholder="AAPL, TSLA, RELIANCE.NS"
-              className="w-44 rounded-md border border-[#1A2338] bg-[#0D1322] px-3 py-1.5 text-xs text-[#EEF2FF] placeholder-[#7F8EA8] focus:border-[#7C5CFF] focus:outline-none"
+              onChange={setSymbolInput}
+              onSelectSymbol={onInspectSymbol}
+              placeholder="Ticker or company (Apple, AAPL)"
+              wrapperClassName="relative w-56"
+              inputClassName="w-full rounded-md border border-[#1A2338] bg-[#0D1322] px-3 py-1.5 text-xs text-[#EEF2FF] placeholder-[#7F8EA8] focus:border-[#7C5CFF] focus:outline-none"
             />
             <button
               type="submit"
@@ -180,7 +182,7 @@ export function Dashboard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-medium text-[#7F8EA8]">Quick lookup:</span>
-          {QUICK_SYMBOLS.map((sym) => (
+          {quickSymbols.map((sym) => (
             <button
               key={sym}
               type="button"

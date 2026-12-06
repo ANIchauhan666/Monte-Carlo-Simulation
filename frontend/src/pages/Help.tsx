@@ -30,7 +30,9 @@ interface TabGuideEntry {
   title: string;
   badge: string;
   purpose: string;
-  workflow: string;
+  whyImportant: string;
+  howItWorks: string[];
+  keyOutputs: string;
 }
 
 const CATEGORIES: GlossaryCategory[] = [
@@ -230,72 +232,128 @@ const TAB_GUIDES: TabGuideEntry[] = [
     title: "Dashboard",
     badge: "Market & Chain Overview",
     purpose:
-      "Live market provenance monitor, Key Levels summary, Yield Curve tenors, and multi-panel strike exposure overview.",
-    workflow:
-      "Select or type any ticker in the Control Rail (or top bar). QuantLab automatically fetches Yahoo quotes/dividends/expiries and FRED yield curves, then auto-simulates the strike grid into 4 horizontal panels + the aggregate valuation area curve.",
+      "Central command screen combining live market data provenance, Key Levels, Treasury/interbank yield tenors, and an automatic multi-panel option strike preview.",
+    whyImportant:
+      "Before trusting any derivative price or risk figure, quants must verify whether inputs come from live regular-market quotes, stale closes, or placeholder fallback rates—preventing silent mispricing when market feeds degrade.",
+    howItWorks: [
+      "Fetches spot quote, 1-year adjusted closes (for EWMA volatility), trailing-12-month dividend yield, and listed expiries from Yahoo Finance alongside FRED yield-curve tenors.",
+      "Displays an explicit MARKET INSIGHT bar and warning banners whenever a live quote, dividend history, or FRED curve falls back to a proxy.",
+      "When 'Auto-simulate chain on fetch' is enabled in the Control Rail, automatically sends a fast 2,000-pair POST /api/price request around spot so all 4 strike panels populate immediately.",
+    ],
+    keyOutputs:
+      "4-panel vertical strike matrix (MC vs BS, American vs Premium, Delta Exposure, IV Smile), Aggregate Option Valuation area chart with dashed Spot line, Yield Curve tenors, and recent ledger activity.",
   },
   {
     route: "pricer",
     title: "Option Pricer",
     badge: "Core Valuation Engine",
     purpose:
-      "Full European & American (LSM) pricing table across single, custom, or automatic strike grids with live IV smile and ATM exotics.",
-    workflow:
-      "Pick a ticker and expiry/days ('pick', 'ladder', or custom days), optionally override S₀/r/q/σ, and click Run Pricing. Every run persists automatically to Reports & History and can be exported as CSV.",
+      "Production option chain and custom-contract pricing desk across European, Longstaff–Schwartz American, and path-dependent ATM Exotic payoffs.",
+    whyImportant:
+      "Markets price listed equity options with American early-exercise optionality and strike-dependent implied volatility skew; this tab quantifies both exact fair value and the Early Exercise Premium over European contracts.",
+    howItWorks: [
+      "Calls POST /api/price which builds risk-neutral log-GBM paths in mc_pricer using antithetic pairs (+Z, −Z) and a discounted stock-price control variate.",
+      "For market-chain mode, automatically inverts mid/last quotes across strikes via Black–Scholes to fit a strike-by-strike implied volatility smile (interpolating or falling back to EWMA vol cleanly).",
+      "Prices European options (with exact ±1.96·SE confidence bounds), Longstaff–Schwartz regression-based American options, strike Greeks, and ATM Arithmetic Asian & 90% Down-and-Out Barrier exotics, then persists the run to SQLite/PostgreSQL.",
+    ],
+    keyOutputs:
+      "Full strike valuation table, Strike & IV Smile charts, ATM Exotic prices, CSV export, and persistent database Run ID for Reports & History.",
   },
   {
     route: "simulation",
     title: "Simulation Lab",
     badge: "Risk-Neutral GBM",
     purpose:
-      "Visualize every simulated GBM trajectory on a high-FPS Canvas fan chart alongside terminal lognormal density, payoff bins, and O(1/√N) convergence.",
-    workflow:
-      "Use Load Ticker to prefill live parameters or enter custom inputs, keep 'All' paths checked (or enter a custom count), and click Run Simulation.",
+      "Interactive laboratory to inspect every stochastic path simulated by the Monte Carlo engine, verify lognormal distribution shape, and watch error shrink with sample size.",
+    whyImportant:
+      "Option prices are averages over thousands of random future paths; seeing the entire trajectory plume, terminal density, and O(1/√N) convergence proves the engine is unbiased and tells you how many pairs are needed for tight confidence intervals.",
+    howItWorks: [
+      "POST /api/simulation/paths generates 2×pairs antithetic paths under risk-neutral drift (r − q) and streams the entire path population (or a custom subset) to an HTML5 Canvas renderer.",
+      "Computes empirical terminal price histogram bars against the exact closed-form lognormal PDF and builds the discounted payoff distribution.",
+      "POST /api/simulation/convergence runs an increasing ladder of pair counts using the same seed so you can measure standard-error decay and CI tightness against Black–Scholes.",
+    ],
+    keyOutputs:
+      "Full-population Canvas trajectory fan with P5 / Median (P50) / P95 envelopes + crosshair tooltip, Terminal Density vs. Lognormal Theory, Payoff Histogram, and Convergence Band chart.",
   },
   {
     route: "equity-sim",
     title: "Equity Simulator",
     badge: "Real-World CAPM",
     purpose:
-      "Long-horizon equity distribution simulator using CAPM expected return and Parkinson high/low range volatility.",
-    workflow:
-      "Click Prefill Ticker to load Yahoo OHLC Parkinson vol, Beta, P/E, and CAPM drift, then run Monte Carlo paths to inspect P5/Median/P95 and probability of gain.",
+      "Standalone stock price forecasting simulator driven by real-world CAPM expected return and Parkinson high/low range volatility.",
+    whyImportant:
+      "Risk-neutral pricing (r − q) is strictly for fair no-arbitrage derivative pricing—never for forecasting long-term stock investment returns. Equity Simulator uses real-world expected drift μ and range volatility σ so investors can inspect upside/downside probability.",
+    howItWorks: [
+      "GET /api/stock-sim/prefill/{symbol} loads daily OHLC bars to compute annualized Parkinson volatility from ln(High/Low) plus Yahoo fundamentals (Beta, P/E, EPS).",
+      "Estimates annualized drift μ = r_f + β · ERP via CAPM (with explicit β = 1.00 fallback disclosure when beta is unavailable).",
+      "POST /api/stock-sim runs monte_carlo_stock_simulator.simulate_stock_paths across up to 50,000 real-world trajectories and plots every path alongside theoretical real-world lognormal density.",
+    ],
+    keyOutputs:
+      "Simulated Mean & Median terminal stock price, 5th percentile downside (VaR boundary), 95th percentile upside, Probability of Gain, Canvas trajectory fan, and terminal density overlay.",
   },
   {
     route: "risk",
     title: "Greeks & Risk",
     badge: "Sensitivities & Stress",
     purpose:
-      "Compare analytical BSM vs. pathwise/CRN Monte Carlo Greeks, 1D parameter sweeps, 2D price heatmaps, and 8 market stress shocks.",
-    workflow:
-      "Configure spot/vol/rate shock magnitudes and click Run Risk Analysis to inspect Delta/Gamma/Vega/Theta/Rho, Spot×Vol & Strike×Maturity grids, and stress impacts.",
+      "Comprehensive sensitivity and hedging workbench comparing Monte Carlo Greeks against analytical Black–Scholes alongside 1D sweeps, 2D heatmaps, and market stress scenarios.",
+    whyImportant:
+      "Traders manage books by sensitivities (Delta, Gamma, Vega, Theta) and tail shocks—not price alone. Checking Monte Carlo Greeks against analytical Greeks verifies finite-difference bump stability, while heatmaps reveal non-linear convexity zones.",
+    howItWorks: [
+      "POST /api/risk/greeks evaluates pathwise Delta and Common Random Numbers (CRN) finite-difference Gamma, Vega, and Theta against exact BSM Greeks (transparently marking unsupported MC Rho as Unavailable).",
+      "POST /api/risk/sensitivity sweeps Spot, Volatility, Maturity, Rate, and Dividend individually while building 2D Spot×Volatility and Strike×Maturity valuation grids.",
+      "Applies 8 instantaneous macro stress shocks (spot crashes/rallies, vol spikes/crushes, rate shifts, and combined selloff scenarios) under both BSM and MC.",
+    ],
+    keyOutputs:
+      "Greek accuracy table + bump conventions, Strike Greek profiles, 5 sensitivity sweep curves, 2 interactive 2D heatmaps, and Stress Scenario P&L table.",
   },
   {
     route: "compare",
     title: "Model Comparison",
     badge: "MC vs BS vs CRR",
     purpose:
-      "Benchmark European MC against analytical Black–Scholes and American LSM against a vectorized Cox–Ross–Rubinstein binomial tree.",
-    workflow:
-      "Set MC steps and CRR binomial tree depth N, then click Run Comparison to compare accuracy, standard errors, and execution times.",
+      "Cross-model benchmarking workspace comparing Monte Carlo European vs. Black–Scholes and American Longstaff–Schwartz (LSM) vs. Cox–Ross–Rubinstein (CRR) Binomial Trees.",
+    whyImportant:
+      "American options have no closed-form Black–Scholes solution, so LSM regression must be audited against an independent deterministic lattice (CRR Binomial Tree) to ensure exercise boundaries and basis-function fits are accurate.",
+    howItWorks: [
+      "POST /api/compare evaluates the exact same contract under analytical BSM, European CV Monte Carlo, Longstaff–Schwartz American Monte Carlo, and a vectorized CRR Binomial Tree (configurable N steps).",
+      "Measures absolute error, relative percentage error, Monte Carlo standard errors, 95% confidence bounds, and wall-clock execution latency (ms) per method.",
+      "Sweeps across nearby strikes so you can spot whether LSM bias widens for deep ITM/OTM strikes or shallow lattice depths.",
+    ],
+    keyOutputs:
+      "Model accuracy & runtime scoreboard, Strike-by-strike valuation comparison chart, and methodology/early-exercise error diagnostics.",
   },
   {
     route: "validation",
     title: "Validation Suite",
     badge: "8 Quantitative Checks",
     purpose:
-      "Verify numerical soundness across 8 statistical invariants: MC vs BS, SE slope, CI containment, put-call parity, no-arbitrage bounds, scenario matrix, empirical 95% CI coverage, and Greeks.",
-    workflow:
-      "Adjust contract parameters, pair count, and CI trials, then click Run Validation to inspect the PASS/WARNING/FAIL scoreboard.",
+      "Automated 8-part mathematical audit verifying Monte Carlo pricing accuracy, convergence rate, arbitrage invariants, confidence-interval coverage, and Greeks.",
+    whyImportant:
+      "Even small bugs in discounting, antithetic pairing, or regression basis scaling can silently corrupt option prices; running these 8 independent mathematical invariants proves the entire simulation engine behaves correctly before relying on results.",
+    howItWorks: [
+      "POST /api/validate executes 8 checks in mc_pricer.engine: (1) MC vs BSM Call/Put errors, (2) monotonic SE decay ladder, (3) BSM inside MC 95% CI, (4) Put-Call Parity C − P = S₀e^(−qT) − Ke^(−rT).",
+      "Tests (5) No-Arbitrage lower/upper bounds, (6) Multi-scenario moneyness/vol/short-maturity matrix, (7) Empirical 95% CI coverage across independent random seeds, and (8) Pathwise/CRN Greeks vs BSM.",
+      "Safely guards extreme deep-OTM regimes where SE ≈ 0 or benchmark ≈ 0 so diagnostics always remain finite and well-defined.",
+    ],
+    keyOutputs:
+      "Overall PASS / WARNING / FAIL verdict, 8-row quantitative check scoreboard, empirical Call/Put CI coverage percentages, convergence error chart, and Greeks audit table.",
   },
   {
     route: "history",
     title: "Reports & History",
     badge: "SQLite / PostgreSQL Ledger",
     purpose:
-      "Persistent audit trail of Option Pricer runs with filtering, full run inspection, side-by-side comparison, and CSV/JSON/PDF report downloads.",
-    workflow:
-      "Click Open on any stored run to inspect strikes and exotics, compare two runs A vs B, or export PDF reports with embedded Matplotlib pricing & IV charts.",
+      "Persistent audit ledger storing every Option Pricer run with ticker filtering, side-by-side historical comparisons, and multi-format export.",
+    whyImportant:
+      "Quantitative analysis requires reproducibility and auditability—saving market sources, seeds, volatility assumptions, and outputs lets you reproduce past quotes, compare model drift across runs, and share standalone PDF/CSV/JSON reports.",
+    howItWorks: [
+      "Reads saved simulation runs via GET /api/history (backed by SQLite locally or PostgreSQL in Docker/production) with optional symbol filtering and deletion.",
+      "GET /api/history/{id} reconstructs full strike rows, exotics, and provenance warnings; the A vs B selector compares any two historical runs side-by-side.",
+      "Report endpoints (/api/reports/{id}/csv, /json, /pdf) stream structured spreadsheets, full JSON contracts, or formatted PDF reports with embedded Matplotlib price & IV smile charts.",
+    ],
+    keyOutputs:
+      "Searchable run ledger table, Run Detail inspector, A-vs-B comparison cards, and one-click CSV / JSON / PDF report downloads.",
   },
 ];
 
@@ -337,13 +395,82 @@ export function Help({ onNavigate }: HelpProps) {
         }
       />
 
-      <section className="rounded-lg border border-[#1A2338] bg-[#0D1322] p-4">
+      <section className="rounded-lg border border-[#1A2338] bg-[#0D1322] p-4 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <HelpCircle className="h-4 w-4 text-[#A78BFA]" />
-          <span className="font-semibold text-[#EEF2FF]">Left Control Rail & Top Telemetry Bar:</span>
+          <span className="font-semibold text-[#EEF2FF]">Left Control Rail & Top Telemetry Bar (Shared Shell):</span>
           <span className="text-[#7F8EA8]">
-            Pick a ticker (AAPL, TSLA, MSFT, NVDA, RELIANCE.NS, or custom) and maturity preset in the left rail to update live Spot, EWMA Vol, 1Y Rate, Key Levels, and automatic Dashboard strike simulations across the terminal.
+            Pick any ticker (AAPL, TSLA, MSFT, NVDA, RELIANCE.NS, or custom) and maturity preset in the left rail to synchronize live Spot, EWMA Vol, 1Y Rate, Key Levels, and automatic Dashboard chain previews—why it helps: you see exact underlying assumptions at a glance in every tab without switching screens.
           </span>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Compass className="h-4 w-4 text-[#22C55E]" />
+          <h2 className="text-sm font-semibold text-[#EEF2FF]">
+            How All QuantLab Tabs Work &amp; Why Each Is Important
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {TAB_GUIDES.map((tab) => (
+            <div
+              key={tab.route}
+              className="flex flex-col justify-between rounded-lg border border-[#1A2338] bg-[#0D1322] p-4"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-[#1A2338] pb-2.5">
+                  <h3 className="text-sm font-semibold text-[#EEF2FF]">{tab.title}</h3>
+                  <StatusBadge label={tab.badge} variant="blue" />
+                </div>
+
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                    What It Does
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#EEF2FF]">{tab.purpose}</p>
+                </div>
+
+                <div className="rounded border border-[#22C55E]/25 bg-[#22C55E]/5 p-2.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#22C55E]">
+                    Why It Is Important
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#EEF2FF]/90">
+                    {tab.whyImportant}
+                  </p>
+                </div>
+
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#A78BFA]">
+                    How It Works Step-by-Step
+                  </div>
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#7F8EA8]">
+                    {tab.howItWorks.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="rounded border border-[#1A2338] bg-[#060911] px-2.5 py-2 text-[11px] text-[#7F8EA8]">
+                  <strong className="text-[#EEF2FF]">Key Outputs:</strong> {tab.keyOutputs}
+                </div>
+              </div>
+
+              {onNavigate && (
+                <div className="mt-3 border-t border-[#1A2338] pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(tab.route)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A78BFA] hover:text-[#EEF2FF]"
+                  >
+                    Open {tab.title}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </section>
 
@@ -404,46 +531,6 @@ export function Help({ onNavigate }: HelpProps) {
             ))}
           </div>
         )}
-      </section>
-
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Compass className="h-4 w-4 text-[#22C55E]" />
-          <h2 className="text-sm font-semibold text-[#EEF2FF]">
-            How All QuantLab Tabs Work
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {TAB_GUIDES.map((tab) => (
-            <div
-              key={tab.route}
-              className="flex flex-col justify-between rounded-lg border border-[#1A2338] bg-[#0D1322] p-4"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#EEF2FF]">{tab.title}</h3>
-                  <StatusBadge label={tab.badge} variant="blue" />
-                </div>
-                <p className="mt-2 text-xs font-medium text-[#EEF2FF]">{tab.purpose}</p>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#7F8EA8]">{tab.workflow}</p>
-              </div>
-
-              {onNavigate && (
-                <div className="mt-3 border-t border-[#1A2338] pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(tab.route)}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A78BFA] hover:text-[#EEF2FF]"
-                  >
-                    Open {tab.title}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
       </section>
     </div>
   );

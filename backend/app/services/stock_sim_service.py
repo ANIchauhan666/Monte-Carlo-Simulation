@@ -14,6 +14,7 @@ from backend.app.schemas.stock_sim import (
     StockSimResponse,
     StockSimSummary,
 )
+from mc_pricer.market_data import resolve_symbol
 from monte_carlo_stock_simulator import (
     estimate_expected_return,
     estimate_parkinson_vol,
@@ -24,17 +25,35 @@ from monte_carlo_stock_simulator import (
 
 
 def fetch_stock_sim_prefill(symbol: str) -> StockSimPrefillResponse:
-    cleaned = symbol.strip().upper()
+    cleaned = symbol.strip()
     if not cleaned:
-        raise SymbolNotFoundError("Ticker symbol cannot be empty.")
+        raise SymbolNotFoundError("Ticker symbol or company name cannot be empty.")
+
+    target = cleaned.upper()
+    if " " in cleaned:
+        try:
+            target = resolve_symbol(cleaned)
+        except ValueError as exc:
+            raise SymbolNotFoundError(str(exc)) from exc
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        ohlc_future = pool.submit(get_ohlc, cleaned)
-        fund_future = pool.submit(get_fundamentals, cleaned)
+        ohlc_future = pool.submit(get_ohlc, target)
+        fund_future = pool.submit(get_fundamentals, target)
         try:
             ohlc = ohlc_future.result()
         except ValueError as exc:
-            raise SymbolNotFoundError(str(exc)) from exc
+            if " " not in cleaned:
+                try:
+                    resolved = resolve_symbol(cleaned)
+                    if resolved.upper() != target:
+                        ohlc = get_ohlc(resolved)
+                        fund_future = pool.submit(get_fundamentals, resolved)
+                    else:
+                        raise SymbolNotFoundError(str(exc)) from exc
+                except ValueError as resolve_err:
+                    raise SymbolNotFoundError(str(resolve_err)) from resolve_err
+            else:
+                raise SymbolNotFoundError(str(exc)) from exc
         except Exception as exc:
             raise MarketDataError(f"OHLC history unavailable for '{cleaned}'.") from exc
         try:

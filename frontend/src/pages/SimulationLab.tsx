@@ -19,9 +19,10 @@ import { formatNumber, formatPercent } from "../utils/formatting";
 
 interface SimulationLabProps {
   initialSymbol?: string;
+  onSymbolUsed?: (symbol: string) => void;
 }
 
-export function SimulationLab({ initialSymbol }: SimulationLabProps) {
+export function SimulationLab({ initialSymbol, onSymbolUsed }: SimulationLabProps) {
   const [tickerInput, setTickerInput] = useState(initialSymbol ?? "AAPL");
   const [S0, setS0] = useState(100);
   const [K, setK] = useState(100);
@@ -52,13 +53,15 @@ export function SimulationLab({ initialSymbol }: SimulationLabProps) {
 
   const handleLoadTicker = async () => {
     setFormError(null);
-    const cleaned = tickerInput.trim().toUpperCase();
+    const cleaned = tickerInput.trim();
     if (!cleaned) {
-      setFormError("Enter a ticker symbol to prefill market parameters.");
+      setFormError("Enter a ticker symbol or company name to prefill market parameters.");
       return;
     }
     const snap = await marketApi.execute(cleaned);
     if (snap) {
+      setTickerInput(snap.symbol);
+      onSymbolUsed?.(snap.symbol);
       const spotRounded = Number(snap.spot.toFixed(2));
       setS0(spotRounded);
       setK(spotRounded);
@@ -140,8 +143,8 @@ export function SimulationLab({ initialSymbol }: SimulationLabProps) {
             <input
               type="text"
               value={tickerInput}
-              onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-              placeholder="AAPL"
+              onChange={(e) => setTickerInput(e.target.value)}
+              placeholder="AAPL or Apple"
               className="w-28 rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-xs text-[#EEF2FF] focus:border-[#38BDF8] focus:outline-none"
             />
             <button

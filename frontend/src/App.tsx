@@ -65,9 +65,29 @@ function pricingToRecentEntry(response: PricingResponse): RecentRunEntry | null 
   };
 }
 
+const DEFAULT_QUICK_SYMBOLS = ["AAPL", "TSLA", "MSFT", "NVDA", "RELIANCE.NS"];
+const QUICK_SYMBOLS_STORAGE_KEY = "quantlab_quick_symbols";
+const MAX_QUICK_SYMBOLS = 10;
+
+function loadInitialQuickSymbols(): string[] {
+  try {
+    const raw = window.localStorage.getItem(QUICK_SYMBOLS_STORAGE_KEY);
+    if (!raw) return DEFAULT_QUICK_SYMBOLS;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_QUICK_SYMBOLS;
+    const cleaned = parsed
+      .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+      .map((item) => item.trim().toUpperCase());
+    return cleaned.length > 0 ? Array.from(new Set(cleaned)).slice(0, MAX_QUICK_SYMBOLS) : DEFAULT_QUICK_SYMBOLS;
+  } catch {
+    return DEFAULT_QUICK_SYMBOLS;
+  }
+}
+
 export function App() {
   const [activeRoute, setActiveRoute] = useState<AppRoute>("dashboard");
   const [selectedSymbol, setSelectedSymbol] = useState("AAPL");
+  const [quickSymbols, setQuickSymbols] = useState<string[]>(loadInitialQuickSymbols);
   const [daysPreset, setDaysPreset] = useState("pick");
   const [nstrikes, setNstrikes] = useState(9);
   const [autoSimulate, setAutoSimulate] = useState(true);
@@ -97,41 +117,77 @@ export function App() {
     }
   }, []);
 
+  const rememberQuickSymbol = useCallback((sym: string) => {
+    const cleaned = sym.trim().toUpperCase();
+    if (!cleaned) return;
+    setQuickSymbols((prev) => {
+      if (prev.includes(cleaned)) return prev;
+      const next = [cleaned, ...prev].slice(0, MAX_QUICK_SYMBOLS);
+      try {
+        window.localStorage.setItem(QUICK_SYMBOLS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
+      return next;
+    });
+  }, []);
+
   const refreshRecentHistory = useCallback(async () => {
     try {
       const res = await fetchHistory(undefined, 20);
       setRecentRuns(res.items.map(mapSummaryToRecentEntry));
+      const historySymbols = Array.from(
+        new Set(res.items.map((item) => item.symbol.trim().toUpperCase()).filter(Boolean))
+      );
+      if (historySymbols.length > 0) {
+        setQuickSymbols((prev) => {
+          const extras = historySymbols.filter((s) => !prev.includes(s));
+          if (extras.length === 0) return prev;
+          const next = [...extras, ...prev].slice(0, MAX_QUICK_SYMBOLS);
+          try {
+            window.localStorage.setItem(QUICK_SYMBOLS_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
+      }
     } catch {
       // Keep current session runs if history endpoint is temporarily unreachable
     }
   }, []);
 
-  const handlePricingComplete = useCallback((response: PricingResponse) => {
-    setLatestPricing(response);
-    const entry = pricingToRecentEntry(response);
-    if (!entry) return;
-    setRecentRuns((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)].slice(0, 20));
-  }, []);
+  const handlePricingComplete = useCallback(
+    (response: PricingResponse) => {
+      rememberQuickSymbol(response.context.symbol);
+      setLatestPricing(response);
+      const entry = pricingToRecentEntry(response);
+      if (!entry) return;
+      setRecentRuns((prev) => [entry, ...prev.filter((item) => item.id !== entry.id)].slice(0, 20));
+    },
+    [rememberQuickSymbol]
+  );
 
   const refreshMarketContext = useCallback(
     async (overrideSymbol?: string, overrideDays?: string, overrideGrid?: number) => {
-      const sym = (overrideSymbol ?? selectedSymbol).trim().toUpperCase();
-      if (!sym) return;
+      const query = (overrideSymbol ?? selectedSymbol).trim();
+      if (!query) return;
 
       const reqId = ++requestSeqRef.current;
       const daysVal = overrideDays ?? daysPreset;
       const gridVal = overrideGrid ?? nstrikes;
 
-      setSelectedSymbol(sym);
       setMarketLoading(true);
       setMarketError(null);
 
       try {
-        const [snap, expRes] = await Promise.all([
-          fetchMarketSnapshot(sym),
-          fetchSymbolExpiries(sym).catch(() => null),
-        ]);
+        const snap = await fetchMarketSnapshot(query);
         if (requestSeqRef.current !== reqId) return;
+        const resolved = snap.symbol;
+        const expRes = await fetchSymbolExpiries(resolved).catch(() => null);
+        if (requestSeqRef.current !== reqId) return;
+        setSelectedSymbol(resolved);
+        rememberQuickSymbol(resolved);
         setMarketSnapshot(snap);
         setExpiries(expRes?.expiries ?? []);
         setMarketLoading(false);
@@ -140,7 +196,7 @@ export function App() {
           setSimulatingChain(true);
           try {
             const pricingRes = await runOptionPricing({
-              symbol: sym,
+              symbol: resolved,
               days: daysVal,
               option_type: "auto",
               exercise_style: "both",
@@ -165,7 +221,7 @@ export function App() {
         setMarketLoading(false);
       }
     },
-    [autoSimulate, daysPreset, handlePricingComplete, nstrikes, selectedSymbol]
+    [autoSimulate, daysPreset, handlePricingComplete, nstrikes, rememberQuickSymbol, selectedSymbol]
   );
 
   useEffect(() => {
@@ -185,7 +241,7 @@ export function App() {
 
   const handleSelectSymbol = useCallback(
     (sym: string) => {
-      const cleaned = sym.trim().toUpperCase();
+      const cleaned = sym.trim();
       if (!cleaned) return;
       void refreshMarketContext(cleaned);
     },
@@ -209,6 +265,7 @@ export function App() {
       <div className="flex min-h-0 flex-1">
         <ControlRail
           activeSymbol={selectedSymbol}
+          quickSymbols={quickSymbols}
           onSelectSymbol={handleSelectSymbol}
           daysPreset={daysPreset}
           onChangeDaysPreset={setDaysPreset}
@@ -229,6 +286,7 @@ export function App() {
           {activeRoute === "dashboard" && (
             <Dashboard
               activeSymbol={selectedSymbol}
+              quickSymbols={quickSymbols}
               snapshot={marketSnapshot}
               latestPricing={latestPricing}
               loading={marketLoading}
@@ -244,19 +302,20 @@ export function App() {
             <OptionPricer
               initialSymbol={selectedSymbol}
               onPricingComplete={handlePricingComplete}
+              onSymbolUsed={rememberQuickSymbol}
             />
           )}
           {activeRoute === "simulation" && (
-            <SimulationLab initialSymbol={selectedSymbol} />
+            <SimulationLab initialSymbol={selectedSymbol} onSymbolUsed={rememberQuickSymbol} />
           )}
           {activeRoute === "equity-sim" && (
-            <EquitySimulator initialSymbol={selectedSymbol} />
+            <EquitySimulator initialSymbol={selectedSymbol} onSymbolUsed={rememberQuickSymbol} />
           )}
           {activeRoute === "risk" && (
-            <GreeksRisk initialSymbol={selectedSymbol} />
+            <GreeksRisk initialSymbol={selectedSymbol} onSymbolUsed={rememberQuickSymbol} />
           )}
           {activeRoute === "compare" && (
-            <ModelComparison initialSymbol={selectedSymbol} />
+            <ModelComparison initialSymbol={selectedSymbol} onSymbolUsed={rememberQuickSymbol} />
           )}
           {activeRoute === "validation" && <ValidationSuite />}
           {activeRoute === "history" && (

@@ -25,9 +25,10 @@ import { formatNumber, formatPercent } from "../utils/formatting";
 
 interface EquitySimulatorProps {
   initialSymbol?: string;
+  onSymbolUsed?: (symbol: string) => void;
 }
 
-export function EquitySimulator({ initialSymbol }: EquitySimulatorProps) {
+export function EquitySimulator({ initialSymbol, onSymbolUsed }: EquitySimulatorProps) {
   const [tickerInput, setTickerInput] = useState(initialSymbol ?? "AAPL");
   const [initialPrice, setInitialPrice] = useState(100);
   const [expectedReturn, setExpectedReturn] = useState(0.095);
@@ -53,13 +54,15 @@ export function EquitySimulator({ initialSymbol }: EquitySimulatorProps) {
 
   const handleLoadTicker = async () => {
     setFormError(null);
-    const cleaned = tickerInput.trim().toUpperCase();
+    const cleaned = tickerInput.trim();
     if (!cleaned) {
-      setFormError("Enter a ticker symbol to prefill equity parameters.");
+      setFormError("Enter a ticker symbol or company name to prefill equity parameters.");
       return;
     }
     const data = await prefillApi.execute(cleaned);
     if (data) {
+      setTickerInput(data.symbol);
+      onSymbolUsed?.(data.symbol);
       setPrefill(data);
       const startPrice = data.current_price ?? data.open_price;
       setInitialPrice(Number(startPrice.toFixed(2)));
@@ -113,8 +116,8 @@ export function EquitySimulator({ initialSymbol }: EquitySimulatorProps) {
             <input
               type="text"
               value={tickerInput}
-              onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-              placeholder="AAPL"
+              onChange={(e) => setTickerInput(e.target.value)}
+              placeholder="AAPL or Apple"
               className="w-28 rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-xs text-[#EEF2FF]"
             />
             <button

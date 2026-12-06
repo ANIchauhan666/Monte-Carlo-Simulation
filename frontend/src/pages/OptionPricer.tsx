@@ -31,9 +31,10 @@ type StrikeMode = "grid" | "single" | "custom";
 interface OptionPricerProps {
   initialSymbol?: string;
   onPricingComplete?: (response: PricingResponse) => void;
+  onSymbolUsed?: (symbol: string) => void;
 }
 
-export function OptionPricer({ initialSymbol, onPricingComplete }: OptionPricerProps) {
+export function OptionPricer({ initialSymbol, onPricingComplete, onSymbolUsed }: OptionPricerProps) {
   const [symbol, setSymbol] = useState(initialSymbol ?? "AAPL");
   const [daysInput, setDaysInput] = useState("pick");
   const [optionType, setOptionType] = useState<OptionTypeMode>("auto");
@@ -70,13 +71,17 @@ export function OptionPricer({ initialSymbol, onPricingComplete }: OptionPricerP
 
   const handleLoadExpiries = async () => {
     setFormError(null);
-    const cleaned = symbol.trim().toUpperCase();
+    const cleaned = symbol.trim();
     if (!cleaned) {
-      setFormError("Enter a ticker symbol before loading expiries.");
+      setFormError("Enter a ticker symbol or company name before loading expiries.");
       return;
     }
     setSymbol(cleaned);
-    await expiriesApi.execute(cleaned);
+    const res = await expiriesApi.execute(cleaned);
+    if (res) {
+      setSymbol(res.symbol);
+      onSymbolUsed?.(res.symbol);
+    }
   };
 
   const handleRunPricing = async (e: React.FormEvent) => {
@@ -118,7 +123,7 @@ export function OptionPricer({ initialSymbol, onPricingComplete }: OptionPricerP
         throw new Error("Time steps must be an integer between 1 and 504.");
       }
       req = {
-        symbol: symbol.trim().toUpperCase(),
+        symbol: symbol.trim(),
         days: daysInput.trim() || "pick",
         option_type: optionType,
         exercise_style: exerciseStyle,
@@ -346,8 +351,8 @@ export function OptionPricer({ initialSymbol, onPricingComplete }: OptionPricerP
                 <input
                   type="text"
                   value={symbol}
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                  placeholder="AAPL"
+                  onChange={(e) => setSymbol(e.target.value)}
+                  placeholder="AAPL or Apple"
                   className="w-full rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-sm text-[#EEF2FF] focus:border-[#38BDF8] focus:outline-none"
                 />
                 <button

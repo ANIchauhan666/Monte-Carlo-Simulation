@@ -38,6 +38,17 @@ function createFetchMock(options?: { failMarket?: boolean }) {
     if (url.endsWith("/api/health")) {
       return jsonResponse(HEALTH_FIXTURE);
     }
+    if (url.includes("/api/market/search")) {
+      const q = new URL(url, "http://localhost").searchParams.get("q") ?? "";
+      if (q.toLowerCase().includes("alphabet") || q.toLowerCase().includes("google")) {
+        return jsonResponse({
+          query: q,
+          results: [{ symbol: "GOOGL", name: "Alphabet Inc.", exchange: "NASDAQ", quote_type: "EQUITY" }],
+          count: 1,
+        });
+      }
+      return jsonResponse({ query: q, results: [], count: 0 });
+    }
     if (url.includes("/api/market/")) {
       if (options?.failMarket) {
         return jsonResponse(
@@ -45,7 +56,14 @@ function createFetchMock(options?: { failMarket?: boolean }) {
           504
         );
       }
-      const sym = url.split("/api/market/")[1] ?? "AAPL";
+      const raw = decodeURIComponent(url.split("/api/market/")[1] ?? "AAPL");
+      if (raw.toUpperCase() === "BADTICKER") {
+        return jsonResponse(
+          { error: { code: "SYMBOL_NOT_FOUND", message: "No Yahoo data found for 'BADTICKER'." } },
+          404
+        );
+      }
+      const sym = raw.toLowerCase().includes("alphabet") ? "GOOGL" : raw.toUpperCase();
       return jsonResponse(makeMarketSnapshot(sym));
     }
     if (url.includes("/api/expiries/")) {
@@ -96,6 +114,7 @@ function createFetchMock(options?: { failMarket?: boolean }) {
 
 describe("QuantLab 9-tab UI integration suite", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     vi.spyOn(globalThis, "fetch").mockImplementation(createFetchMock());
   });
 
@@ -113,6 +132,27 @@ describe("QuantLab 9-tab UI integration suite", () => {
 
     await user.click(screen.getAllByRole("button", { name: "TSLA" })[0]);
     expect((await screen.findAllByText(/410\.65 USD/)).length).toBeGreaterThan(0);
+
+    // Searching a valid custom symbol adds it dynamically to Quick Lookup buttons
+    const railInput = screen.getByLabelText("Control rail symbol input");
+    await user.clear(railInput);
+    await user.type(railInput, "META");
+    await user.click(screen.getByRole("button", { name: "Fetch symbol" }));
+    expect((await screen.findAllByRole("button", { name: "META" })).length).toBeGreaterThanOrEqual(2);
+
+    // Searching by company name resolves via backend/suggestions and adds resolved ticker
+    await user.clear(railInput);
+    await user.type(railInput, "Alphabet");
+    expect(await screen.findByText("Alphabet Inc.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fetch symbol" }));
+    expect((await screen.findAllByRole("button", { name: "GOOGL" })).length).toBeGreaterThanOrEqual(2);
+
+    // Searching an invalid symbol shows error and does NOT add it to Quick Lookup
+    await user.clear(railInput);
+    await user.type(railInput, "BADTICKER");
+    await user.click(screen.getByRole("button", { name: "Fetch symbol" }));
+    expect(await screen.findByText("No Yahoo data found for 'BADTICKER'.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "BADTICKER" })).not.toBeInTheDocument();
   });
 
   it("surfaces backend error alerts cleanly on Dashboard when market lookup fails", async () => {
@@ -202,7 +242,8 @@ describe("QuantLab 9-tab UI integration suite", () => {
     expect(screen.getByRole("heading", { name: "Help & Quantitative Reference" })).toBeInTheDocument();
     expect(screen.getByText("Spot Price")).toBeInTheDocument();
     expect(screen.getByText("Volatility (Implied, EWMA & Parkinson)")).toBeInTheDocument();
-    expect(screen.getByText("How All QuantLab Tabs Work")).toBeInTheDocument();
+    expect(screen.getByText(/How All QuantLab Tabs Work & Why Each Is Important/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Why It Is Important").length).toBeGreaterThanOrEqual(8);
 
     const searchBox = screen.getByLabelText("Search glossary terms");
     await user.type(searchBox, "Parkinson");

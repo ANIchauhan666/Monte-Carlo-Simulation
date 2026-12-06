@@ -1,3 +1,16 @@
+export interface SymbolSearchItem {
+  symbol: string;
+  name: string;
+  exchange: string;
+  quote_type: string;
+}
+
+export interface SymbolSearchResponse {
+  query: string;
+  results: SymbolSearchItem[];
+  count: number;
+}
+
 export interface ExpiryItem {
   expiry: string;
   days: number;

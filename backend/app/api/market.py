@@ -2,14 +2,36 @@
 
 import asyncio
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from backend.app.config import settings
 from backend.app.core.exceptions import SimulationTimeoutError
-from backend.app.schemas.market import ExpiriesResponse, MarketSnapshotResponse
-from backend.app.services.market_service import fetch_expiries, fetch_market_snapshot
+from backend.app.schemas.market import (
+    ExpiriesResponse,
+    MarketSnapshotResponse,
+    SymbolSearchResponse,
+)
+from backend.app.services.market_service import (
+    fetch_expiries,
+    fetch_market_snapshot,
+    search_market_companies,
+)
 
 router = APIRouter(tags=["market"])
+
+
+@router.get("/market/search", response_model=SymbolSearchResponse)
+async def search_market_symbols(
+    q: str = Query(..., min_length=1, max_length=80),
+    limit: int = Query(default=8, ge=1, le=20),
+) -> SymbolSearchResponse:
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(search_market_companies, q, limit),
+            timeout=settings.request_timeout_s,
+        )
+    except asyncio.TimeoutError as exc:
+        raise SimulationTimeoutError("Symbol search timed out.") from exc
 
 
 @router.get("/market/{symbol}", response_model=MarketSnapshotResponse)

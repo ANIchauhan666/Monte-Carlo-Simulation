@@ -4,9 +4,11 @@ import { RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import type { ExpiryItem, MarketSnapshotResponse } from "../../types/market";
 import type { PricingResponse } from "../../types/pricing";
 import { formatCurrency, formatNumber, formatPercent } from "../../utils/formatting";
+import { SymbolSearchInput } from "../common/SymbolSearchInput";
 
 interface ControlRailProps {
   activeSymbol: string;
+  quickSymbols: string[];
   onSelectSymbol: (symbol: string) => void;
   daysPreset: string;
   onChangeDaysPreset: (days: string) => void;
@@ -23,11 +25,11 @@ interface ControlRailProps {
   onCloseMobile: () => void;
 }
 
-const QUICK_SYMBOLS = ["AAPL", "TSLA", "MSFT", "NVDA", "RELIANCE.NS"];
 const DAYS_PRESETS = ["pick", "7", "30", "90", "180", "ladder"];
 
 export function ControlRail({
   activeSymbol,
+  quickSymbols,
   onSelectSymbol,
   daysPreset,
   onChangeDaysPreset,
@@ -61,7 +63,7 @@ export function ControlRail({
 
   const submitSymbol = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = symbolDraft.trim().toUpperCase();
+    const cleaned = symbolDraft.trim();
     if (!cleaned) return;
     onSelectSymbol(cleaned);
     onCloseMobile();
@@ -91,13 +93,15 @@ export function ControlRail({
         </div>
 
         <form onSubmit={submitSymbol} className="mb-2.5 flex gap-1.5">
-          <input
-            type="text"
+          <SymbolSearchInput
             value={symbolDraft}
-            onChange={(e) => setSymbolDraft(e.target.value.toUpperCase())}
-            placeholder="Ticker (AAPL)"
-            aria-label="Control rail symbol input"
-            className="w-full rounded border border-[#1A2338] bg-[#060911] px-2.5 py-1.5 text-xs text-[#EEF2FF] placeholder-[#7F8EA8] focus:border-[#7C5CFF] focus:outline-none"
+            onChange={setSymbolDraft}
+            onSelectSymbol={(sym) => {
+              onSelectSymbol(sym);
+              onCloseMobile();
+            }}
+            placeholder="Ticker or company (Apple)"
+            ariaLabel="Control rail symbol input"
           />
           <button
             type="submit"
@@ -111,7 +115,7 @@ export function ControlRail({
         </form>
 
         <div className="mb-2.5 flex flex-wrap gap-1">
-          {QUICK_SYMBOLS.map((sym) => (
+          {quickSymbols.map((sym) => (
             <button
               key={sym}
               type="button"
